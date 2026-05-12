@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>THE STUDENT — HR College Portal</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,400&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<!-- Firebase SDKs -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getFirestore, collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, deleteDoc, query, where, orderBy, limit, onSnapshot, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+  import { getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyB7GGysfQI9BSO3DzaWtVk937aMZT88OHo",
+    authDomain: "vehicletracking-a8ac7.firebaseapp.com",
+    projectId: "vehicletracking-a8ac7",
+    storageBucket: "vehicletracking-a8ac7.firebasestorage.app",
+    messagingSenderId: "489586339013",
+    appId: "1:489586339013:web:403c2bc7a95a34716014ac"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const storage = getStorage(app);
+
+  const ADMIN_EMAIL = "manishkumar250sp@gmail.com";
+
+  // ─── Expose to window ───────────────────────────────────────────────────────
+  window._fb = { auth, db, storage, ADMIN_EMAIL,
+    createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
+    onAuthStateChanged, sendEmailVerification, sendPasswordResetEmail,
+    collection, doc, addDoc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
+    query, where, orderBy, limit, onSnapshot, serverTimestamp, increment,
+    ref, uploadBytesResumable, getDownloadURL, deleteObject
+  };
+
+  // ─── Auth state listener ────────────────────────────────────────────────────
+  onAuthStateChanged(auth, async (user) => {
+    if (user) {
+      // Update last seen
+      try {
+        await updateDoc(doc(db, 'users', user.uid), {
+          lastSeen: serverTimestamp(), isOnline: true
+        });
+      } catch(e) {}
+      window._currentUser = user;
+      const snap = await getDoc(doc(db, 'users', user.uid));
+      window._currentProfile = snap.exists() ? snap.data() : null;
+      window._isAdmin = user.email === ADMIN_EMAIL;
+      if (window._onLoginSuccess) window._onLoginSuccess(user);
+    } else {
+      window._currentUser = null;
+      window._currentProfile = null;
+      window._isAdmin = false;
+      if (window._onLogout) window._onLogout();
+    }
+  });
+
+  // Mark offline on tab close
+  window.addEventListener('beforeunload', async () => {
+    if (auth.currentUser) {
+      try {
+        await updateDoc(doc(db, 'users', auth.currentUser.uid), { isOnline: false });
+      } catch(e) {}
+    }
+  });
+</script>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#04080f;--bg2:#080d18;--bg3:#0c1422;--bg4:#101c2e;
+  --text:#edf2f9;--muted:#6b7f99;--subtle:#2a3a50;
+  --accent:#00d4ff;--violet:#8b5cf6;--gold:#f59e0b;
+  --success:#10b981;--danger:#ef4444;--warn:#f59e0b;
+  --border:rgba(255,255,255,0.07);--glass:rgba(255,255,255,0.03);
+  --card:rgba(255,255,255,0.04);
+  --radius:14px;
+}
+html{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;overflow-x:hidden;scroll-behavior:smooth}
+body{min-height:100vh}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--subtle);border-radius:2px}
+
+/* ── UTILS ── */
+.hidden{display:none!important}
+.flex{display:flex}
+.col{flex-direction:column}
+.center{align-items:center;justify-content:center}
+.gap-1{gap:.5rem}.gap-2{gap:1rem}.gap-3{gap:1.5rem}
+.w-full{width:100%}
+.mono{font-family:'Space Mono',monospace}
+.syne{font-family:'Syne',sans-serif}
+
+/* ── BUTTONS ── */
+.btn{padding:9px 20px;border-radius:9px;font-size:13px;font-weight:500;cursor:pointer;transition:all .2s;border:none;font-family:'DM Sans',sans-serif;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:linear-gradient(135deg,var(--violet),var(--accent));color:#fff}
+.btn-primary:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 24px rgba(0,212,255,.25)}
+.btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--border)}
+.btn-ghost:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.btn-danger{background:rgba(239,68,68,.1);color:var(--danger);border:1px solid rgba(239,68,68,.2)}
+.btn-danger:hover:not(:disabled){background:rgba(239,68,68,.2)}
+.btn-success{background:rgba(16,185,129,.1);color:var(--success);border:1px solid rgba(16,185,129,.2)}
+.btn-success:hover:not(:disabled){background:rgba(16,185,129,.2)}
+.btn-sm{padding:6px 14px;font-size:12px;border-radius:7px}
+.btn-lg{padding:13px 30px;font-size:15px;border-radius:11px}
+
+/* ── INPUTS ── */
+.input,.select,.textarea{width:100%;padding:10px 14px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:9px;color:var(--text);font-size:14px;font-family:'DM Sans',sans-serif;outline:none;transition:border-color .2s}
+.input:focus,.select:focus,.textarea:focus{border-color:var(--accent)}
+.input::placeholder{color:var(--muted)}
+.select{cursor:pointer;background-color:var(--bg3)}
+.textarea{resize:vertical;min-height:80px}
+.form-group{margin-bottom:1rem}
+.form-label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;letter-spacing:.04em}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.form-error{font-size:12px;color:var(--danger);margin-top:4px}
+
+/* ── CARDS ── */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.4rem}
+.card-hover{transition:all .25s;cursor:pointer}
+.card-hover:hover{border-color:rgba(0,212,255,.25);transform:translateY(-3px);box-shadow:0 12px 40px rgba(0,0,0,.4)}
+
+/* ── BADGE ── */
+.badge{font-size:10px;padding:3px 9px;border-radius:100px;font-family:'Space Mono',monospace;border:1px solid;display:inline-flex;align-items:center;gap:4px}
+.badge-ece{background:rgba(0,212,255,.08);color:var(--accent);border-color:rgba(0,212,255,.2)}
+.badge-vlsi{background:rgba(139,92,246,.08);color:var(--violet);border-color:rgba(139,92,246,.2)}
+.badge-active{background:rgba(16,185,129,.08);color:var(--success);border-color:rgba(16,185,129,.2)}
+.badge-pending{background:rgba(245,158,11,.08);color:var(--warn);border-color:rgba(245,158,11,.2)}
+.badge-admin{background:rgba(239,68,68,.08);color:var(--danger);border-color:rgba(239,68,68,.2)}
+
+/* ── TOAST ── */
+#toast-container{position:fixed;top:1.2rem;right:1.2rem;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{padding:12px 18px;border-radius:10px;font-size:13px;font-weight:500;pointer-events:all;animation:toastIn .3s ease;display:flex;align-items:center;gap:8px;max-width:320px;box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.toast-success{background:#0c2a20;border:1px solid rgba(16,185,129,.3);color:#10b981}
+.toast-error{background:#2a0c0c;border:1px solid rgba(239,68,68,.3);color:#ef4444}
+.toast-info{background:#0c1a2a;border:1px solid rgba(0,212,255,.3);color:#00d4ff}
+@keyframes toastIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+
+/* ── LOADING ── */
+#loading-screen{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:10000;flex-direction:column;gap:1rem}
+.loader-ring{width:48px;height:48px;border:3px solid var(--subtle);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── NAV ── */
+#nav{position:fixed;top:0;left:0;right:0;height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 1.5rem;background:rgba(4,8,15,.85);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);z-index:100}
+.nav-logo{display:flex;align-items:center;gap:10px;cursor:pointer;text-decoration:none}
+.logo-mark{width:36px;height:36px;background:linear-gradient(135deg,var(--violet),var(--accent));border-radius:8px;display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:800;font-size:13px;color:#fff}
+.logo-name{font-family:'Syne',sans-serif;font-weight:700;font-size:15px;letter-spacing:.05em}
+.logo-name span{color:var(--accent)}
+.nav-links{display:flex;gap:1.5rem;list-style:none}
+.nav-links a{color:var(--muted);text-decoration:none;font-size:13px;font-weight:500;transition:color .2s;cursor:pointer}
+.nav-links a:hover,.nav-links a.active{color:var(--text)}
+.nav-actions{display:flex;gap:8px;align-items:center}
+.nav-avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--accent));display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:700;font-size:12px;cursor:pointer}
+.nav-menu-btn{display:none;background:none;border:none;color:var(--text);font-size:1.4rem;cursor:pointer}
+
+/* ── PAGES ── */
+.page{display:none;padding-top:60px;min-height:100vh}
+.page.active{display:block}
+
+/* ══════════════════════════════════════
+   HOME PAGE
+══════════════════════════════════════ */
+.hero{min-height:calc(100vh - 60px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:3rem 1.5rem;position:relative;overflow:hidden}
+.hero-bg{position:absolute;inset:0;z-index:0}
+.orb{position:absolute;border-radius:50%;filter:blur(100px);opacity:.12}
+.orb-1{width:700px;height:700px;background:var(--violet);top:-250px;left:-250px;animation:drift1 10s ease-in-out infinite}
+.orb-2{width:600px;height:600px;background:var(--accent);bottom:-200px;right:-200px;animation:drift2 13s ease-in-out infinite}
+.orb-3{width:400px;height:400px;background:var(--gold);top:40%;left:50%;transform:translate(-50%,-50%);animation:drift3 8s ease-in-out infinite}
+@keyframes drift1{0%,100%{transform:translate(0,0)}50%{transform:translate(80px,60px)}}
+@keyframes drift2{0%,100%{transform:translate(0,0)}50%{transform:translate(-60px,80px)}}
+@keyframes drift3{0%,100%{transform:translate(-50%,-50%)}50%{transform:translate(-46%,-54%)}}
+.grid-pattern{position:absolute;inset:0;background-image:linear-gradient(rgba(0,212,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,.025) 1px,transparent 1px);background-size:50px 50px}
+
+.hero-content{position:relative;z-index:1;max-width:720px}
+.hero-eyebrow{display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:100px;border:1px solid rgba(0,212,255,.25);background:rgba(0,212,255,.07);font-size:11px;color:var(--accent);margin-bottom:1.5rem;letter-spacing:.08em;font-family:'Space Mono',monospace}
+.pulse-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:blink 2s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.hero-logo{margin:0 auto 1.5rem;width:90px;height:90px;position:relative}
+.logo-outer-ring{width:90px;height:90px;animation:rotateSlow 25s linear infinite}
+.logo-inner{position:absolute;inset:12px;background:var(--bg2);border-radius:50%;display:flex;align-items:center;justify-content:center;animation:glowPulse 3s ease-in-out infinite}
+.hr-text{font-family:'Syne',sans-serif;font-size:26px;font-weight:800;background:linear-gradient(135deg,var(--accent),var(--violet));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+@keyframes rotateSlow{to{transform:rotate(360deg)}}
+@keyframes glowPulse{0%,100%{box-shadow:0 0 0 0 rgba(0,212,255,.3)}50%{box-shadow:0 0 30px 8px rgba(0,212,255,.1)}}
+.hero-title{font-family:'Syne',sans-serif;font-size:clamp(2.2rem,6vw,4.5rem);font-weight:800;line-height:1.05;margin-bottom:.8rem}
+.hero-title .grad{background:linear-gradient(135deg,var(--accent),var(--violet),var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hero-sub{font-size:1.05rem;color:var(--muted);line-height:1.75;margin-bottom:2rem;max-width:520px;margin-left:auto;margin-right:auto}
+.hero-cta{display:flex;gap:.8rem;justify-content:center;flex-wrap:wrap}
+.hero-stats{display:flex;gap:2.5rem;justify-content:center;margin-top:3rem;flex-wrap:wrap}
+.hstat{text-align:center}
+.hstat-num{font-family:'Syne',sans-serif;font-size:1.8rem;font-weight:700;color:var(--accent)}
+.hstat-label{font-size:11px;color:var(--muted);letter-spacing:.05em;margin-top:4px}
+
+.features-section{padding:4rem 1.5rem;max-width:1100px;margin:0 auto}
+.section-tag{font-family:'Space Mono',monospace;font-size:10px;color:var(--accent);letter-spacing:.12em;text-transform:uppercase;margin-bottom:.8rem}
+.section-heading{font-family:'Syne',sans-serif;font-size:clamp(1.6rem,3vw,2.5rem);font-weight:700;margin-bottom:.6rem}
+.section-sub{color:var(--muted);line-height:1.7;max-width:460px}
+.features-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1.2rem;margin-top:2.5rem}
+.feat-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.4rem;transition:all .25s;cursor:default;position:relative;overflow:hidden}
+.feat-card::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(0,212,255,.04),transparent);opacity:0;transition:opacity .25s}
+.feat-card:hover{border-color:rgba(0,212,255,.25);transform:translateY(-3px)}
+.feat-card:hover::after{opacity:1}
+.feat-icon{width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;margin-bottom:1rem}
+.fi-blue{background:rgba(0,212,255,.1);color:var(--accent)}
+.fi-purple{background:rgba(139,92,246,.1);color:var(--violet)}
+.fi-gold{background:rgba(245,158,11,.1);color:var(--gold)}
+.fi-green{background:rgba(16,185,129,.1);color:var(--success)}
+.feat-title{font-family:'Syne',sans-serif;font-size:1rem;font-weight:700;margin-bottom:.4rem}
+.feat-desc{color:var(--muted);font-size:13px;line-height:1.6}
+
+/* ══════════════════════════════════════
+   AUTH PAGES
+══════════════════════════════════════ */
+.auth-wrap{min-height:calc(100vh - 60px);display:flex;align-items:center;justify-content:center;padding:2rem 1.5rem}
+.auth-card{width:100%;max-width:440px;background:var(--bg2);border:1px solid var(--border);border-radius:18px;padding:2.2rem}
+.auth-logo{display:flex;align-items:center;gap:10px;margin-bottom:1.8rem}
+.auth-title{font-family:'Syne',sans-serif;font-size:1.5rem;font-weight:700;margin-bottom:.3rem}
+.auth-sub{color:var(--muted);font-size:13px;margin-bottom:1.6rem}
+.auth-footer{text-align:center;margin-top:1.2rem;font-size:13px;color:var(--muted)}
+.auth-footer a{color:var(--accent);cursor:pointer;text-decoration:none}
+.auth-divider{border-top:1px solid var(--border);margin:1.2rem 0}
+
+/* ══════════════════════════════════════
+   DASHBOARD LAYOUT
+══════════════════════════════════════ */
+.dash-layout{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 60px)}
+.sidebar{background:var(--bg2);border-right:1px solid var(--border);padding:1.2rem .8rem;position:sticky;top:60px;height:calc(100vh - 60px);overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+.sidebar-section-label{font-size:10px;color:var(--subtle);letter-spacing:.1em;padding:6px 10px 4px;font-family:'Space Mono',monospace;text-transform:uppercase}
+.nav-item{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:9px;font-size:13px;cursor:pointer;color:var(--muted);transition:all .2s;border:1px solid transparent;user-select:none}
+.nav-item:hover{background:var(--glass);color:var(--text)}
+.nav-item.active{background:rgba(0,212,255,.08);color:var(--accent);border-color:rgba(0,212,255,.15)}
+.nav-item .nav-icon{font-size:15px;width:20px;text-align:center}
+.nav-item .nav-badge{margin-left:auto;font-size:10px;background:var(--accent);color:#000;border-radius:100px;padding:1px 7px;font-family:'Space Mono',monospace}
+.sidebar-user{margin-top:auto;padding-top:1rem;border-top:1px solid var(--border)}
+.sidebar-user-card{display:flex;align-items:center;gap:9px;padding:10px;background:var(--glass);border-radius:10px;border:1px solid var(--border)}
+.user-av{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--accent));display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:700;font-size:12px;flex-shrink:0}
+.user-info-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.user-info-role{font-size:10px;color:var(--muted);font-family:'Space Mono',monospace}
+
+.main-content{padding:1.8rem;overflow-y:auto}
+.page-header{margin-bottom:1.8rem}
+.page-title{font-family:'Syne',sans-serif;font-size:1.6rem;font-weight:700}
+.page-subtitle{color:var(--muted);font-size:13px;margin-top:4px}
+
+/* ── Sub-panels ── */
+.sub-panel{display:none}
+.sub-panel.active{display:block}
+
+/* ── Stat cards ── */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin-bottom:1.8rem}
+.stat-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:1.2rem;position:relative;overflow:hidden}
+.stat-card-bar{position:absolute;top:0;left:0;right:0;height:3px;border-radius:var(--radius) var(--radius) 0 0}
+.stat-val{font-family:'Syne',sans-serif;font-size:1.9rem;font-weight:700;line-height:1}
+.stat-lbl{font-size:11px;color:var(--muted);margin-top:6px;font-family:'Space Mono',monospace;letter-spacing:.04em}
+
+/* ── Material cards ── */
+.materials-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:1.1rem}
+.material-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.2rem;transition:all .25s;position:relative}
+.material-card:hover{border-color:rgba(0,212,255,.25);transform:translateY(-2px)}
+.mat-type-icon{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;margin-bottom:.9rem}
+.mat-title{font-family:'Syne',sans-serif;font-size:.95rem;font-weight:700;margin-bottom:.4rem;line-height:1.3}
+.mat-meta{font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:.8rem}
+.mat-actions{display:flex;gap:6px;flex-wrap:wrap}
+
+/* ── Table ── */
+.table-wrap{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+.data-table{width:100%;border-collapse:collapse;font-size:13px}
+.data-table th{padding:10px 14px;text-align:left;color:var(--muted);font-size:10px;letter-spacing:.07em;border-bottom:1px solid var(--border);background:var(--bg3);font-family:'Space Mono',monospace;white-space:nowrap}
+.data-table td{padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.03)}
+.data-table tr:last-child td{border-bottom:none}
+.data-table tr:hover td{background:rgba(255,255,255,.02)}
+
+/* ── Filters ── */
+.filters-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:1.2rem;align-items:center}
+.filters-bar .input{max-width:240px;padding:7px 12px;font-size:13px}
+.filters-bar .select{width:auto;padding:7px 12px;font-size:13px}
+
+/* ── Upload area ── */
+.upload-zone{border:2px dashed var(--border);border-radius:var(--radius);padding:2.5rem;text-align:center;cursor:pointer;transition:all .2s}
+.upload-zone:hover,.upload-zone.dragover{border-color:var(--accent);background:rgba(0,212,255,.04)}
+.upload-zone-icon{font-size:2.5rem;margin-bottom:.8rem}
+.upload-zone-text{color:var(--muted);font-size:13px}
+.progress-bar-wrap{background:var(--subtle);border-radius:100px;height:6px;overflow:hidden;margin-top:.8rem}
+.progress-bar-fill{height:100%;background:linear-gradient(90deg,var(--violet),var(--accent));border-radius:100px;transition:width .3s;width:0}
+
+/* ── Notices ── */
+.notice-item{display:flex;gap:1rem;padding:1rem 1.2rem;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:.7rem;transition:border-color .2s}
+.notice-item:hover{border-color:rgba(0,212,255,.2)}
+.notice-icon-wrap{width:38px;height:38px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.ni-info{background:rgba(0,212,255,.1)}
+.ni-warn{background:rgba(245,158,11,.1)}
+.ni-urgent{background:rgba(239,68,68,.1)}
+.notice-title{font-size:14px;font-weight:500;margin-bottom:4px}
+.notice-date{font-size:11px;color:var(--muted);font-family:'Space Mono',monospace}
+.notice-body{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.6}
+
+/* ── Online badge ── */
+.online-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.2);border-radius:100px;font-size:11px;color:var(--success);font-family:'Space Mono',monospace}
+.online-dot{width:6px;height:6px;border-radius:50%;background:var(--success);animation:blink 1.5s ease-in-out infinite}
+
+/* ── Modal ── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(4px)}
+.modal-overlay.hidden{display:none!important}
+.modal{background:var(--bg2);border:1px solid var(--border);border-radius:18px;padding:2rem;width:100%;max-width:500px;max-height:90vh;overflow-y:auto}
+.modal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem}
+.modal-title{font-family:'Syne',sans-serif;font-size:1.2rem;font-weight:700}
+.modal-close{background:none;border:none;color:var(--muted);font-size:1.4rem;cursor:pointer;padding:4px;border-radius:6px;transition:color .2s}
+.modal-close:hover{color:var(--text)}
+
+/* ── RESPONSIVE ── */
+@media(max-width:768px){
+  .dash-layout{grid-template-columns:1fr}
+  .sidebar{display:none;position:fixed;top:60px;left:0;bottom:0;width:240px;z-index:99}
+  .sidebar.open{display:flex}
+  .nav-menu-btn{display:block}
+  .form-row{grid-template-columns:1fr}
+  .hero-title{font-size:2.2rem}
+  .nav-links{display:none}
+  .stats-grid{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- Loading -->
+<div id="loading-screen">
+  <div style="font-family:'Syne',sans-serif;font-size:1.4rem;font-weight:700;margin-bottom:.5rem">THE <span style="color:var(--accent)">STUDENT</span></div>
+  <div class="loader-ring"></div>
+</div>
+
+<!-- Toast container -->
+<div id="toast-container"></div>
+
+<!-- ═══ NAV ═══════════════════════════════════════════════════════════════ -->
+<nav id="nav">
+  <div class="nav-logo" onclick="showPage('home')">
+    <div class="logo-mark">HR</div>
+    <div class="logo-name">THE <span>STUDENT</span></div>
+  </div>
+  <ul class="nav-links" id="navLinks">
+    <li><a onclick="showPage('home')" class="active" id="nl-home">Home</a></li>
+    <li><a onclick="requireAuth('materials')" id="nl-materials">Materials</a></li>
+    <li><a onclick="requireAuth('notices')" id="nl-notices">Notices</a></li>
+    <li><a onclick="requireAuth('dashboard')" id="nl-dashboard">Dashboard</a></li>
+  </ul>
+  <div class="nav-actions">
+    <div id="nav-auth-btns" class="flex gap-1">
+      <button class="btn btn-ghost btn-sm" onclick="showPage('login')">Log In</button>
+      <button class="btn btn-primary btn-sm" onclick="showPage('register')">Register</button>
+    </div>
+    <div id="nav-user-area" class="hidden flex gap-2" style="align-items:center">
+      <div class="online-badge"><div class="online-dot"></div><span id="nav-user-name">—</span></div>
+      <div class="nav-avatar" id="nav-avatar" onclick="requireAuth('profile')">?</div>
+      <button class="btn btn-ghost btn-sm" onclick="doLogout()">Logout</button>
+    </div>
+    <button class="nav-menu-btn" onclick="toggleSidebar()">☰</button>
+  </div>
+</nav>
+
+<!-- ═══ HOME PAGE ══════════════════════════════════════════════════════════ -->
+<div id="page-home" class="page active">
+  <section class="hero">
+    <div class="hero-bg">
+      <div class="grid-pattern"></div>
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+      <div class="orb orb-3"></div>
+    </div>
+    <div class="hero-content">
+      <div class="hero-logo">
+        <svg class="logo-outer-ring" viewBox="0 0 90 90" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="45" cy="45" r="42" stroke="url(#g1)" stroke-width="1.5" stroke-dasharray="6 3" opacity=".8"/>
+          <circle cx="45" cy="45" r="34" stroke="url(#g2)" stroke-width="1" stroke-dasharray="3 6" opacity=".5"/>
+          <circle cx="45" cy="8" r="3.5" fill="#00d4ff"/>
+          <circle cx="45" cy="82" r="3.5" fill="#8b5cf6"/>
+          <circle cx="8" cy="45" r="2.5" fill="#f59e0b"/>
+          <circle cx="82" cy="45" r="2.5" fill="#00d4ff"/>
+          <defs>
+            <linearGradient id="g1" x1="0" y1="0" x2="90" y2="90"><stop stop-color="#00d4ff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+            <linearGradient id="g2" x1="0" y1="0" x2="90" y2="90"><stop stop-color="#f59e0b"/><stop offset="1" stop-color="#00d4ff"/></linearGradient>
+          </defs>
+        </svg>
+        <div class="logo-inner"><div class="hr-text">HR</div></div>
+      </div>
+      <div class="hero-eyebrow"><span class="pulse-dot"></span>ECE & VLSI Academic Portal</div>
+      <h1 class="hero-title">Welcome to<br><span class="grad">THE STUDENT</span></h1>
+      <p class="hero-sub">Your complete academic ecosystem — study materials, notices, assignments, and more. Built for HR College students.</p>
+      <div class="hero-cta">
+        <button class="btn btn-primary btn-lg" onclick="showPage('register')">🚀 Get Started</button>
+        <button class="btn btn-ghost btn-lg" onclick="showPage('login')">Sign In →</button>
+      </div>
+      <div class="hero-stats">
+        <div class="hstat"><div class="hstat-num" id="home-stat-students">—</div><div class="hstat-label">STUDENTS</div></div>
+        <div class="hstat"><div class="hstat-num" id="home-stat-materials">—</div><div class="hstat-label">RESOURCES</div></div>
+        <div class="hstat"><div class="hstat-num" id="home-stat-online">—</div><div class="hstat-label">ONLINE NOW</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="features-section">
+    <div class="section-tag">Platform Features</div>
+    <h2 class="section-heading">Everything in one place</h2>
+    <p class="section-sub">A complete academic portal designed for modern ECE & VLSI engineering students.</p>
+    <div class="features-grid">
+      <div class="feat-card"><div class="feat-icon fi-blue">📚</div><div class="feat-title">Study Materials</div><div class="feat-desc">Notes, PPTs, PYQs, assignments — all organized by year, dept, and subject.</div></div>
+      <div class="feat-card"><div class="feat-icon fi-purple">📢</div><div class="feat-title">Live Notices</div><div class="feat-desc">Real-time announcements from the admin — exams, deadlines, events.</div></div>
+      <div class="feat-card"><div class="feat-icon fi-gold">🔒</div><div class="feat-title">Secure Access</div><div class="feat-desc">Firebase authentication, role-based access, admin-only upload controls.</div></div>
+      <div class="feat-card"><div class="feat-icon fi-green">📊</div><div class="feat-title">Admin Dashboard</div><div class="feat-desc">Full control: manage users, track online status, upload materials, post notices.</div></div>
+    </div>
+  </section>
+
+  <footer style="padding:2.5rem 1.5rem;border-top:1px solid var(--border);text-align:center">
+    <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:1rem;margin-bottom:.8rem">THE <span style="color:var(--accent)">STUDENT</span></div>
+    <div style="font-size:12px;color:var(--muted)">© 2024 THE STUDENT · HR College · ECE & VLSI Academic Portal</div>
+  </footer>
+</div>
+
+<!-- ═══ LOGIN PAGE ══════════════════════════════════════════════════════════ -->
+<div id="page-login" class="page">
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <div class="logo-mark">HR</div>
+        <div><div class="logo-name">THE <span>STUDENT</span></div><div style="font-size:11px;color:var(--muted)">HR College Portal</div></div>
+      </div>
+      <div class="auth-title">Welcome back</div>
+      <div class="auth-sub">Sign in to access your materials</div>
+
+      <div class="form-group">
+        <label class="form-label">Email Address</label>
+        <input class="input" id="login-email" type="email" placeholder="your@gmail.com" autocomplete="email">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Password</label>
+        <input class="input" id="login-password" type="password" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <div style="text-align:right;margin-bottom:1rem">
+        <a style="font-size:12px;color:var(--accent);cursor:pointer" onclick="showForgotPassword()">Forgot password?</a>
+      </div>
+      <button class="btn btn-primary w-full" id="login-btn" onclick="doLogin()">Sign In</button>
+      <div class="auth-divider"></div>
+      <div class="auth-footer">Don't have an account? <a onclick="showPage('register')">Register now</a></div>
+      <div style="text-align:center;margin-top:.8rem">
+        <a style="font-size:11px;color:var(--muted);cursor:pointer;font-family:'Space Mono',monospace" onclick="showPage('login');document.getElementById('login-email').value='manishkumar250sp@gmail.com'">ADMIN ACCESS →</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ REGISTER PAGE ══════════════════════════════════════════════════════ -->
+<div id="page-register" class="page">
+  <div class="auth-wrap">
+    <div class="auth-card" style="max-width:500px">
+      <div class="auth-logo">
+        <div class="logo-mark">HR</div>
+        <div><div class="logo-name">THE <span>STUDENT</span></div></div>
+      </div>
+      <div class="auth-title">Create Account</div>
+      <div class="auth-sub">Join the HR College academic portal</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input class="input" id="reg-name" type="text" placeholder="Your full name">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Gmail Address</label>
+          <input class="input" id="reg-email" type="email" placeholder="your@gmail.com">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">College ID Number</label>
+        <input class="input" id="reg-collegeid" type="text" placeholder="e.g. HR2024ECE001">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Department</label>
+          <select class="select" id="reg-dept">
+            <option value="ECE">ECE</option>
+            <option value="VLSI">VLSI</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Year</label>
+          <select class="select" id="reg-year">
+            <option value="1">1st Year</option>
+            <option value="2">2nd Year</option>
+            <option value="3">3rd Year</option>
+            <option value="4">4th Year</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input class="input" id="reg-password" type="password" placeholder="Min 8 characters">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Confirm Password</label>
+          <input class="input" id="reg-confirm" type="password" placeholder="Repeat password">
+        </div>
+      </div>
+      <button class="btn btn-primary w-full" id="reg-btn" onclick="doRegister()">Create Account</button>
+      <div class="auth-footer">Already have an account? <a onclick="showPage('login')">Sign in</a></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ DASHBOARD / STUDENT ════════════════════════════════════════════════ -->
+<div id="page-dashboard" class="page">
+  <div class="dash-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-section-label">Menu</div>
+      <div class="nav-item active" onclick="showSubPanel('dash-home');setActive(this)" id="si-home"><span class="nav-icon">🏠</span>Dashboard</div>
+      <div class="nav-item" onclick="showSubPanel('dash-materials');setActive(this);loadMaterials()" id="si-materials"><span class="nav-icon">📚</span>Materials</div>
+      <div class="nav-item" onclick="showSubPanel('dash-notices');setActive(this);loadNotices()" id="si-notices"><span class="nav-icon">📢</span>Notices<span class="nav-badge" id="notice-badge" style="display:none">!</span></div>
+      <div class="nav-item" onclick="showSubPanel('dash-profile');setActive(this)" id="si-profile"><span class="nav-icon">👤</span>Profile</div>
+
+      <!-- Admin section -->
+      <div id="admin-sidebar-section" class="hidden">
+        <div class="sidebar-section-label" style="margin-top:.8rem">Admin</div>
+        <div class="nav-item" onclick="showSubPanel('admin-upload');setActive(this)" id="si-upload"><span class="nav-icon">📤</span>Upload Material</div>
+        <div class="nav-item" onclick="showSubPanel('admin-notices');setActive(this);loadAdminNotices()" id="si-admin-notices"><span class="nav-icon">✏️</span>Manage Notices</div>
+        <div class="nav-item" onclick="showSubPanel('admin-users');setActive(this);loadAdminUsers()" id="si-admin-users"><span class="nav-icon">👥</span>Student Monitor</div>
+        <div class="nav-item" onclick="showSubPanel('admin-analytics');setActive(this);loadAnalytics()" id="si-admin-analytics"><span class="nav-icon">📊</span>Analytics</div>
+      </div>
+
+      <div class="sidebar-user">
+        <div class="sidebar-user-card">
+          <div class="user-av" id="sidebar-av">?</div>
+          <div style="overflow:hidden">
+            <div class="user-info-name" id="sidebar-name">Loading…</div>
+            <div class="user-info-role" id="sidebar-role">student</div>
+          </div>
+        </div>
+        <button class="btn btn-ghost w-full btn-sm" style="margin-top:8px" onclick="doLogout()">🚪 Logout</button>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main-content">
+      <!-- ── STUDENT HOME ── -->
+      <div class="sub-panel active" id="panel-dash-home">
+        <div class="page-header">
+          <div class="page-title" id="dash-welcome">Good day! 👋</div>
+          <div class="page-subtitle" id="dash-welcome-sub">Loading your info…</div>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--accent)"></div><div class="stat-val" style="color:var(--accent)" id="s-materials">—</div><div class="stat-lbl">MATERIALS</div></div>
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--violet)"></div><div class="stat-val" style="color:var(--violet)" id="s-notices">—</div><div class="stat-lbl">NOTICES</div></div>
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--success)"></div><div class="stat-val" style="color:var(--success)" id="s-online-count">—</div><div class="stat-lbl">ONLINE NOW</div></div>
+        </div>
+        <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:1.4rem">
+          <div style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:1rem">Latest Notices</div>
+          <div id="dash-latest-notices"><div style="color:var(--muted);font-size:13px">Loading…</div></div>
+          <button class="btn btn-ghost btn-sm" style="margin-top:1rem" onclick="showSubPanel('dash-notices');setActive(document.getElementById('si-notices'));loadNotices()">View all notices →</button>
+        </div>
+      </div>
+
+      <!-- ── MATERIALS ── -->
+      <div class="sub-panel" id="panel-dash-materials">
+        <div class="page-header">
+          <div class="page-title">Study Materials</div>
+          <div class="page-subtitle">Browse notes, PPTs, PYQs and more</div>
+        </div>
+        <div class="filters-bar">
+          <input class="input" id="mat-search" placeholder="Search materials…" oninput="filterMaterials()">
+          <select class="select" id="mat-filter-dept" onchange="filterMaterials()">
+            <option value="">All Departments</option>
+            <option value="ECE">ECE</option>
+            <option value="VLSI">VLSI</option>
+          </select>
+          <select class="select" id="mat-filter-year" onchange="filterMaterials()">
+            <option value="">All Years</option>
+            <option value="1">1st Year</option>
+            <option value="2">2nd Year</option>
+            <option value="3">3rd Year</option>
+            <option value="4">4th Year</option>
+          </select>
+          <select class="select" id="mat-filter-type" onchange="filterMaterials()">
+            <option value="">All Types</option>
+            <option value="notes">Notes</option>
+            <option value="ppt">PPT</option>
+            <option value="pyq">PYQ</option>
+            <option value="assignment">Assignment</option>
+            <option value="lab">Lab Manual</option>
+            <option value="video">Video</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div id="materials-grid" class="materials-grid"><div style="color:var(--muted);font-size:13px">Loading materials…</div></div>
+      </div>
+
+      <!-- ── NOTICES ── -->
+      <div class="sub-panel" id="panel-dash-notices">
+        <div class="page-header">
+          <div class="page-title">Notices</div>
+          <div class="page-subtitle">Announcements from HR College admin</div>
+        </div>
+        <div id="notices-list"><div style="color:var(--muted);font-size:13px">Loading…</div></div>
+      </div>
+
+      <!-- ── PROFILE ── -->
+      <div class="sub-panel" id="panel-dash-profile">
+        <div class="page-header">
+          <div class="page-title">My Profile</div>
+          <div class="page-subtitle">Your account information</div>
+        </div>
+        <div class="card" style="max-width:460px">
+          <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem">
+            <div style="width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--accent));display:flex;align-items:center;justify-content:center;font-family:'Syne',sans-serif;font-weight:800;font-size:20px" id="profile-av">?</div>
+            <div><div style="font-family:'Syne',sans-serif;font-size:1.2rem;font-weight:700" id="profile-name">—</div><div class="badge badge-active" id="profile-role-badge">student</div></div>
+          </div>
+          <div id="profile-details" style="display:flex;flex-direction:column;gap:.7rem;font-size:13px">
+            <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Email</span><span id="pf-email">—</span></div>
+            <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">College ID</span><span id="pf-cid" class="mono" style="font-size:12px">—</span></div>
+            <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Department</span><span id="pf-dept">—</span></div>
+            <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Year</span><span id="pf-year">—</span></div>
+            <div style="display:flex;justify-content:space-between"><span style="color:var(--muted)">Status</span><span id="pf-status">—</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ══════ ADMIN PANELS ══════ -->
+
+      <!-- ── ADMIN: UPLOAD ── -->
+      <div class="sub-panel" id="panel-admin-upload">
+        <div class="page-header">
+          <div class="page-title">Upload Material</div>
+          <div class="page-subtitle">Add study resources for students</div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;max-width:780px">
+          <div>
+            <div class="form-group">
+              <label class="form-label">Material Title *</label>
+              <input class="input" id="up-title" placeholder="e.g. Analog Electronics Unit 3 Notes">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Subject / Course Code</label>
+              <input class="input" id="up-subject" placeholder="e.g. EC401 – Analog Electronics">
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Department</label>
+                <select class="select" id="up-dept">
+                  <option value="ECE">ECE</option>
+                  <option value="VLSI">VLSI</option>
+                  <option value="Both">Both</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label class="form-label">Year</label>
+                <select class="select" id="up-year">
+                  <option value="1">1st Year</option>
+                  <option value="2">2nd Year</option>
+                  <option value="3">3rd Year</option>
+                  <option value="4">4th Year</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Material Type</label>
+              <select class="select" id="up-type">
+                <option value="notes">📝 Notes</option>
+                <option value="ppt">📊 PPT / Slides</option>
+                <option value="pyq">📋 PYQ (Previous Year Questions)</option>
+                <option value="assignment">📌 Assignment</option>
+                <option value="lab">🔬 Lab Manual</option>
+                <option value="video">🎥 Video Link</option>
+                <option value="other">📦 Other</option>
+              </select>
+            </div>
+            <div class="form-group" id="video-link-group" style="display:none">
+              <label class="form-label">Video URL (YouTube/Drive)</label>
+              <input class="input" id="up-video-url" placeholder="https://youtube.com/...">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Description (optional)</label>
+              <textarea class="textarea" id="up-desc" placeholder="What does this material cover?"></textarea>
+            </div>
+          </div>
+          <div>
+            <div class="form-group">
+              <label class="form-label">Upload File</label>
+              <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="handleFileDrop(event)">
+                <div class="upload-zone-icon">📁</div>
+                <div style="font-size:14px;font-weight:500;margin-bottom:.3rem" id="upload-filename">Drop file here or click to browse</div>
+                <div class="upload-zone-text">PDF, PPT, PPTX, DOCX — max 50MB</div>
+                <div class="progress-bar-wrap" id="progress-wrap" style="display:none;margin-top:1rem">
+                  <div class="progress-bar-fill" id="progress-fill"></div>
+                </div>
+                <div id="upload-progress-text" style="font-size:12px;color:var(--accent);margin-top:.4rem"></div>
+              </div>
+              <input type="file" id="file-input" style="display:none" accept=".pdf,.ppt,.pptx,.doc,.docx,.mp4,.zip" onchange="handleFileSelect(this)">
+            </div>
+            <div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;font-size:12px;color:var(--muted)">
+              <div style="font-weight:500;color:var(--text);margin-bottom:.5rem">Upload Guidelines</div>
+              <ul style="line-height:2;padding-left:1rem">
+                <li>Max file size: 50 MB</li>
+                <li>Allowed: PDF, PPT, PPTX, DOC, DOCX</li>
+                <li>For videos, use the Video Link option</li>
+                <li>Make sure material is relevant</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:1.2rem;display:flex;gap:10px">
+          <button class="btn btn-primary" id="upload-submit-btn" onclick="submitUpload()">📤 Upload Material</button>
+          <button class="btn btn-ghost" onclick="clearUploadForm()">Clear</button>
+        </div>
+      </div>
+
+      <!-- ── ADMIN: MANAGE NOTICES ── -->
+      <div class="sub-panel" id="panel-admin-notices">
+        <div class="page-header" style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem">
+          <div><div class="page-title">Manage Notices</div><div class="page-subtitle">Post and manage announcements</div></div>
+          <button class="btn btn-primary" onclick="openNoticeModal()">+ New Notice</button>
+        </div>
+        <div id="admin-notices-list"><div style="color:var(--muted);font-size:13px">Loading…</div></div>
+      </div>
+
+      <!-- ── ADMIN: STUDENT MONITOR ── -->
+      <div class="sub-panel" id="panel-admin-users">
+        <div class="page-header">
+          <div class="page-title">Student Monitor</div>
+          <div class="page-subtitle">Real-time registrations & online presence</div>
+        </div>
+        <div class="stats-grid" id="admin-user-stats">
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--accent)"></div><div class="stat-val" style="color:var(--accent)" id="au-total">—</div><div class="stat-lbl">TOTAL REGISTERED</div></div>
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--success)"></div><div class="stat-val" style="color:var(--success)" id="au-online">—</div><div class="stat-lbl">ONLINE NOW</div></div>
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--warn)"></div><div class="stat-val" style="color:var(--warn)" id="au-ece">—</div><div class="stat-lbl">ECE STUDENTS</div></div>
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--violet)"></div><div class="stat-val" style="color:var(--violet)" id="au-vlsi">—</div><div class="stat-lbl">VLSI STUDENTS</div></div>
+        </div>
+        <div class="filters-bar" style="margin-bottom:1rem">
+          <input class="input" id="user-search" placeholder="Search by name, ID, email…" oninput="filterUsers()">
+          <select class="select" id="user-filter-dept" onchange="filterUsers()"><option value="">All Depts</option><option value="ECE">ECE</option><option value="VLSI">VLSI</option></select>
+          <select class="select" id="user-filter-year" onchange="filterUsers()"><option value="">All Years</option><option value="1">Y1</option><option value="2">Y2</option><option value="3">Y3</option><option value="4">Y4</option></select>
+          <div class="online-badge" id="live-online-badge"><div class="online-dot"></div><span id="live-count">0</span> live</div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Student</th><th>College ID</th><th>Dept/Year</th><th>Last Seen</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="users-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ── ADMIN: ANALYTICS ── -->
+      <div class="sub-panel" id="panel-admin-analytics">
+        <div class="page-header"><div class="page-title">Analytics</div><div class="page-subtitle">Platform usage overview</div></div>
+        <div class="stats-grid" id="analytics-stats">
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--accent)"></div><div class="stat-val" style="color:var(--accent)" id="an-students">—</div><div class="stat-lbl">TOTAL STUDENTS</div></div>
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--violet)"></div><div class="stat-val" style="color:var(--violet)" id="an-materials">—</div><div class="stat-lbl">MATERIALS</div></div>
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--gold)"></div><div class="stat-val" style="color:var(--gold)" id="an-notices">—</div><div class="stat-lbl">NOTICES</div></div>
+          <div class="stat-card"><div class="stat-card-bar" style="background:var(--success)"></div><div class="stat-val" style="color:var(--success)" id="an-online">—</div><div class="stat-lbl">ONLINE NOW</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.2rem">
+          <div class="card"><div style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:1rem">Students by Department</div><div id="chart-dept"></div></div>
+          <div class="card"><div style="font-family:'Syne',sans-serif;font-weight:700;margin-bottom:1rem">Students by Year</div><div id="chart-year"></div></div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- ═══ NOTICE MODAL ══════════════════════════════════════════════════════════ -->
+<div class="modal-overlay hidden" id="notice-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="notice-modal-title">New Notice</div>
+      <button class="modal-close" onclick="closeNoticeModal()">✕</button>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Title *</label>
+      <input class="input" id="n-title" placeholder="Notice heading">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Body *</label>
+      <textarea class="textarea" id="n-body" placeholder="Full notice content…" style="min-height:100px"></textarea>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Type</label>
+        <select class="select" id="n-type">
+          <option value="info">ℹ️ Info</option>
+          <option value="warning">⚠️ Warning</option>
+          <option value="urgent">🔴 Urgent</option>
+          <option value="event">🎉 Event</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Target (optional)</label>
+        <select class="select" id="n-target">
+          <option value="all">All Students</option>
+          <option value="ECE">ECE Only</option>
+          <option value="VLSI">VLSI Only</option>
+        </select>
+      </div>
+    </div>
+    <button class="btn btn-primary w-full" id="notice-submit-btn" onclick="submitNotice()">Post Notice</button>
+  </div>
+</div>
+
+<!-- ═══ MAIN JS ══════════════════════════════════════════════════════════════ -->
+<script>
+// ─── Wait for Firebase ────────────────────────────────────────────────────────
+let _fbReady = false;
+let _allUsers = [];
+let _allMaterials = [];
+let _selectedFile = null;
+let _editingNoticeId = null;
+let _usersUnsubscribe = null;
+
+function waitFb(fn) {
+  if (window._fb) { _fbReady = true; fn(); }
+  else setTimeout(() => waitFb(fn), 80);
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+function toast(msg, type='info') {
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.innerHTML = `<span>${{info:'ℹ️',success:'✅',error:'❌'}[type]||'ℹ️'}</span><span>${msg}</span>`;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+// ─── Page routing ─────────────────────────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  const pg = document.getElementById('page-'+id);
+  if (pg) { pg.classList.add('active'); window.scrollTo(0,0); }
+  document.querySelectorAll('#navLinks a').forEach(a => a.classList.remove('active'));
+  const nl = document.getElementById('nl-'+id);
+  if (nl) nl.classList.add('active');
+}
+
+function requireAuth(page) {
+  if (!window._currentUser) { toast('Please sign in first','info'); showPage('login'); return; }
+  if (page === 'dashboard') { showPage('dashboard'); return; }
+  if (page === 'materials') { showPage('dashboard'); showSubPanel('dash-materials'); setActive(document.getElementById('si-materials')); loadMaterials(); return; }
+  if (page === 'notices')   { showPage('dashboard'); showSubPanel('dash-notices');   setActive(document.getElementById('si-notices'));   loadNotices(); return; }
+  if (page === 'profile')   { showPage('dashboard'); showSubPanel('dash-profile');   setActive(document.getElementById('si-profile'));   return; }
+  showPage('dashboard');
+}
+
+function showSubPanel(id) {
+  document.querySelectorAll('.sub-panel').forEach(p => p.classList.remove('active'));
+  const el = document.getElementById('panel-'+id);
+  if (el) el.classList.add('active');
+}
+
+function setActive(item) {
+  if (!item) return;
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  item.classList.add('active');
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+}
+
+// ─── Auth callbacks ───────────────────────────────────────────────────────────
+window._onLoginSuccess = async (user) => {
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('nav-auth-btns').classList.add('hidden');
+  document.getElementById('nav-user-area').classList.remove('hidden');
+  const p = window._currentProfile;
+  const initials = p ? p.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase() : user.email[0].toUpperCase();
+  const name = p ? p.name.split(' ')[0] : user.email.split('@')[0];
+  document.getElementById('nav-user-name').textContent = name;
+  document.getElementById('nav-avatar').textContent = initials;
+  document.getElementById('sidebar-av').textContent = initials;
+  document.getElementById('sidebar-name').textContent = p ? p.name : user.email;
+  document.getElementById('sidebar-role').textContent = window._isAdmin ? 'admin' : `${p?.dept||''} · Y${p?.year||''}`;
+
+  if (window._isAdmin) {
+    document.getElementById('admin-sidebar-section').classList.remove('hidden');
+    document.getElementById('sidebar-role').textContent = 'ADMIN';
+  }
+
+  if (window.location.hash === '#dashboard' || !window._currentPage) {
+    showPage('dashboard');
+    loadDashboardHome();
+  }
+  loadHomeStats();
+};
+
+window._onLogout = () => {
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('nav-auth-btns').classList.remove('hidden');
+  document.getElementById('nav-user-area').classList.add('hidden');
+  document.getElementById('admin-sidebar-section').classList.add('hidden');
+  showPage('home');
+  if (_usersUnsubscribe) { _usersUnsubscribe(); _usersUnsubscribe = null; }
+};
+
+// ─── Login ────────────────────────────────────────────────────────────────────
+async function doLogin() {
+  const email = document.getElementById('login-email').value.trim();
+  const pass  = document.getElementById('login-password').value;
+  if (!email || !pass) { toast('Please fill in all fields','error'); return; }
+  const btn = document.getElementById('login-btn');
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    await window._fb.signInWithEmailAndPassword(window._fb.auth, email, pass);
+    showPage('dashboard');
+    loadDashboardHome();
+    toast('Welcome back! 👋','success');
+  } catch(e) {
+    toast(e.code === 'auth/wrong-password' || e.code === 'auth/user-not-found' ? 'Invalid email or password' : e.message, 'error');
+  }
+  btn.disabled = false; btn.textContent = 'Sign In';
+}
+
+// ─── Register ─────────────────────────────────────────────────────────────────
+async function doRegister() {
+  const name   = document.getElementById('reg-name').value.trim();
+  const email  = document.getElementById('reg-email').value.trim();
+  const cid    = document.getElementById('reg-collegeid').value.trim().toUpperCase();
+  const dept   = document.getElementById('reg-dept').value;
+  const year   = document.getElementById('reg-year').value;
+  const pass   = document.getElementById('reg-password').value;
+  const conf   = document.getElementById('reg-confirm').value;
+  if (!name||!email||!cid||!pass) { toast('Please fill all fields','error'); return; }
+  if (pass !== conf) { toast('Passwords do not match','error'); return; }
+  if (pass.length < 8) { toast('Password must be at least 8 characters','error'); return; }
+  const btn = document.getElementById('reg-btn');
+  btn.disabled = true; btn.textContent = 'Creating account…';
+  try {
+    const { user } = await window._fb.createUserWithEmailAndPassword(window._fb.auth, email, pass);
+    await window._fb.setDoc(window._fb.doc(window._fb.db, 'users', user.uid), {
+      name, email, collegeId: cid, dept, year: parseInt(year),
+      role: 'student', status: 'active', isOnline: true,
+      createdAt: window._fb.serverTimestamp(), lastSeen: window._fb.serverTimestamp()
+    });
+    toast('Account created! Welcome 🎉','success');
+    showPage('dashboard');
+    loadDashboardHome();
+  } catch(e) {
+    toast(e.code === 'auth/email-already-in-use' ? 'Email already registered' : e.message, 'error');
+  }
+  btn.disabled = false; btn.textContent = 'Create Account';
+}
+
+// ─── Logout ───────────────────────────────────────────────────────────────────
+async function doLogout() {
+  try {
+    if (window._currentUser) {
+      await window._fb.updateDoc(window._fb.doc(window._fb.db,'users',window._currentUser.uid), { isOnline: false });
+    }
+    await window._fb.signOut(window._fb.auth);
+    toast('Logged out','info');
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// ─── Forgot Password ──────────────────────────────────────────────────────────
+async function showForgotPassword() {
+  const email = prompt('Enter your email address:');
+  if (!email) return;
+  try {
+    await window._fb.sendPasswordResetEmail(window._fb.auth, email);
+    toast('Password reset email sent!','success');
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// ─── Dashboard home ───────────────────────────────────────────────────────────
+async function loadDashboardHome() {
+  const p = window._currentProfile;
+  if (p) {
+    document.getElementById('dash-welcome').textContent = `Good day, ${p.name.split(' ')[0]}! 👋`;
+    document.getElementById('dash-welcome-sub').textContent = `${p.dept} · Year ${p.year} · HR College`;
+    document.getElementById('profile-av').textContent = p.name.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    document.getElementById('profile-name').textContent = p.name;
+    document.getElementById('pf-email').textContent = p.email;
+    document.getElementById('pf-cid').textContent = p.collegeId;
+    document.getElementById('pf-dept').textContent = p.dept;
+    document.getElementById('pf-year').textContent = `Year ${p.year}`;
+    document.getElementById('pf-status').textContent = p.status;
+    if (window._isAdmin) document.getElementById('profile-role-badge').className = 'badge badge-admin';
+  }
+  // Load quick stats
+  try {
+    const { db, collection, getDocs, query, where } = window._fb;
+    const [mSnap, nSnap, uSnap] = await Promise.all([
+      getDocs(collection(db,'materials')),
+      getDocs(collection(db,'notices')),
+      getDocs(query(collection(db,'users'), where('isOnline','==',true)))
+    ]);
+    document.getElementById('s-materials').textContent = mSnap.size;
+    document.getElementById('s-notices').textContent = nSnap.size;
+    document.getElementById('s-online-count').textContent = uSnap.size;
+  } catch(e) {}
+  // Load latest notices
+  loadLatestNotices();
+}
+
+async function loadLatestNotices() {
+  try {
+    const { db, collection, getDocs, query, orderBy, limit } = window._fb;
+    const snap = await getDocs(query(collection(db,'notices'), orderBy('createdAt','desc'), limit(3)));
+    const container = document.getElementById('dash-latest-notices');
+    if (snap.empty) { container.innerHTML = '<div style="color:var(--muted);font-size:13px">No notices yet.</div>'; return; }
+    container.innerHTML = snap.docs.map(d => {
+      const n = d.data();
+      return `<div style="padding:.7rem 0;border-bottom:1px solid var(--border)">
+        <div style="font-size:13px;font-weight:500">${n.title}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:2px;font-family:'Space Mono',monospace">${formatDate(n.createdAt)}</div>
+      </div>`;
+    }).join('');
+  } catch(e) {}
+}
+
+// ─── Materials ────────────────────────────────────────────────────────────────
+async function loadMaterials() {
+  const grid = document.getElementById('materials-grid');
+  grid.innerHTML = '<div style="color:var(--muted);font-size:13px">Loading materials…</div>';
+  try {
+    const { db, collection, getDocs, query, orderBy } = window._fb;
+    const snap = await getDocs(query(collection(db,'materials'), orderBy('createdAt','desc')));
+    _allMaterials = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderMaterials(_allMaterials);
+  } catch(e) { grid.innerHTML = `<div style="color:var(--danger);font-size:13px">Error: ${e.message}</div>`; }
+}
+
+function filterMaterials() {
+  const search = document.getElementById('mat-search').value.toLowerCase();
+  const dept   = document.getElementById('mat-filter-dept').value;
+  const year   = document.getElementById('mat-filter-year').value;
+  const type   = document.getElementById('mat-filter-type').value;
+  let filtered = _allMaterials.filter(m => {
+    if (dept && m.dept !== dept && m.dept !== 'Both') return false;
+    if (year && String(m.year) !== year) return false;
+    if (type && m.type !== type) return false;
+    if (search && !m.title?.toLowerCase().includes(search) && !m.subject?.toLowerCase().includes(search)) return false;
+    return true;
+  });
+  renderMaterials(filtered);
+}
+
+const typeIcons = { notes:'📝',ppt:'📊',pyq:'📋',assignment:'📌',lab:'🔬',video:'🎥',other:'📦' };
+const typeColors = { notes:'fi-blue',ppt:'fi-purple',pyq:'fi-gold',assignment:'fi-green',lab:'fi-purple',video:'fi-blue',other:'fi-gold' };
+
+function renderMaterials(list) {
+  const grid = document.getElementById('materials-grid');
+  if (!list.length) { grid.innerHTML = '<div style="color:var(--muted);font-size:13px;grid-column:1/-1">No materials found.</div>'; return; }
+  grid.innerHTML = list.map(m => `
+    <div class="material-card">
+      <div class="mat-type-icon ${typeColors[m.type]||'fi-blue'}">${typeIcons[m.type]||'📄'}</div>
+      <div class="mat-title">${m.title}</div>
+      <div class="mat-meta">${m.subject||'—'} · ${m.dept||'—'} · Y${m.year||'?'}</div>
+      ${m.description ? `<div style="font-size:12px;color:var(--muted);margin-bottom:.7rem;line-height:1.5">${m.description.slice(0,90)}${m.description.length>90?'…':''}</div>` : ''}
+      <div class="mat-actions">
+        ${m.type==='video'
+          ? `<a href="${m.videoUrl||'#'}" target="_blank" class="btn btn-primary btn-sm">▶ Watch</a>`
+          : (m.fileUrl ? `<a href="${m.fileUrl}" target="_blank" class="btn btn-primary btn-sm">⬇ Download</a>` : '')
+        }
+        ${window._isAdmin ? `<button class="btn btn-danger btn-sm" onclick="deleteMaterial('${m.id}','${encodeURIComponent(m.fileUrl||'')}')">🗑 Delete</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+async function deleteMaterial(id, encodedUrl) {
+  if (!window._isAdmin) return;
+  if (!confirm('Delete this material?')) return;
+  try {
+    const { db, doc, deleteDoc, storage, ref, deleteObject } = window._fb;
+    await deleteDoc(doc(db,'materials',id));
+    const url = decodeURIComponent(encodedUrl);
+    if (url && url.startsWith('https://firebasestorage')) {
+      try { await deleteObject(ref(storage, url)); } catch(e) {}
+    }
+    toast('Material deleted','success');
+    loadMaterials();
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// ─── File Upload ──────────────────────────────────────────────────────────────
+document.getElementById('up-type').addEventListener('change', function() {
+  document.getElementById('video-link-group').style.display = this.value === 'video' ? 'block' : 'none';
+});
+
+function handleFileSelect(input) {
+  if (input.files[0]) {
+    _selectedFile = input.files[0];
+    document.getElementById('upload-filename').textContent = `📄 ${_selectedFile.name}`;
+  }
+}
+
+function handleFileDrop(e) {
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.remove('dragover');
+  if (e.dataTransfer.files[0]) {
+    _selectedFile = e.dataTransfer.files[0];
+    document.getElementById('upload-filename').textContent = `📄 ${_selectedFile.name}`;
+  }
+}
+
+async function submitUpload() {
+  if (!window._isAdmin) { toast('Admin only','error'); return; }
+  const title   = document.getElementById('up-title').value.trim();
+  const subject = document.getElementById('up-subject').value.trim();
+  const dept    = document.getElementById('up-dept').value;
+  const year    = document.getElementById('up-year').value;
+  const type    = document.getElementById('up-type').value;
+  const desc    = document.getElementById('up-desc').value.trim();
+  const vidUrl  = document.getElementById('up-video-url').value.trim();
+
+  if (!title) { toast('Material title is required','error'); return; }
+  if (type === 'video' && !vidUrl) { toast('Please enter a video URL','error'); return; }
+  if (type !== 'video' && !_selectedFile) { toast('Please select a file to upload','error'); return; }
+
+  const btn = document.getElementById('upload-submit-btn');
+  btn.disabled = true; btn.textContent = 'Uploading…';
+
+  try {
+    const { db, storage, collection, addDoc, serverTimestamp, ref, uploadBytesResumable, getDownloadURL } = window._fb;
+    let fileUrl = '';
+
+    if (type !== 'video' && _selectedFile) {
+      if (_selectedFile.size > 50 * 1024 * 1024) { toast('File too large (max 50MB)','error'); btn.disabled=false; btn.textContent='📤 Upload Material'; return; }
+      const storageRef = ref(storage, `materials/${Date.now()}_${_selectedFile.name}`);
+      const wrap = document.getElementById('progress-wrap');
+      const fill = document.getElementById('progress-fill');
+      const txt  = document.getElementById('upload-progress-text');
+      wrap.style.display = 'block';
+
+      await new Promise((resolve, reject) => {
+        const task = uploadBytesResumable(storageRef, _selectedFile);
+        task.on('state_changed',
+          snap => {
+            const pct = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+            fill.style.width = pct + '%';
+            txt.textContent = `Uploading… ${pct}%`;
+          },
+          reject,
+          async () => { fileUrl = await getDownloadURL(task.snapshot.ref); resolve(); }
+        );
+      });
+    }
+
+    await addDoc(collection(db,'materials'), {
+      title, subject, dept, year: parseInt(year), type, description: desc,
+      fileUrl: type !== 'video' ? fileUrl : '',
+      videoUrl: type === 'video' ? vidUrl : '',
+      fileName: _selectedFile?.name || '',
+      uploadedBy: window._currentUser.uid,
+      createdAt: serverTimestamp()
+    });
+
+    toast(`✅ "${title}" uploaded successfully!`,'success');
+    clearUploadForm();
+  } catch(e) { toast(e.message,'error'); }
+
+  btn.disabled = false; btn.textContent = '📤 Upload Material';
+}
+
+function clearUploadForm() {
+  ['up-title','up-subject','up-desc','up-video-url'].forEach(id => document.getElementById(id).value = '');
+  _selectedFile = null;
+  document.getElementById('upload-filename').textContent = 'Drop file here or click to browse';
+  document.getElementById('progress-wrap').style.display = 'none';
+  document.getElementById('progress-fill').style.width = '0';
+  document.getElementById('upload-progress-text').textContent = '';
+}
+
+// ─── Notices ──────────────────────────────────────────────────────────────────
+async function loadNotices() {
+  const list = document.getElementById('notices-list');
+  list.innerHTML = '<div style="color:var(--muted);font-size:13px">Loading…</div>';
+  try {
+    const { db, collection, getDocs, query, orderBy } = window._fb;
+    const snap = await getDocs(query(collection(db,'notices'), orderBy('createdAt','desc')));
+    if (snap.empty) { list.innerHTML = '<div style="color:var(--muted);font-size:13px">No notices posted yet.</div>'; return; }
+    list.innerHTML = snap.docs.map(d => renderNotice(d.id, d.data())).join('');
+  } catch(e) { list.innerHTML = `<div style="color:var(--danger);font-size:13px">Error: ${e.message}</div>`; }
+}
+
+const noticeIcons = { info:'📌',warning:'⚠️',urgent:'🔴',event:'🎉' };
+const noticeClass = { info:'ni-info',warning:'ni-warn',urgent:'ni-urgent',event:'ni-info' };
+
+function renderNotice(id, n) {
+  return `<div class="notice-item">
+    <div class="notice-icon-wrap ${noticeClass[n.type]||'ni-info'}">${noticeIcons[n.type]||'📌'}</div>
+    <div style="flex:1">
+      <div class="notice-title">${n.title}</div>
+      <div class="notice-date">${formatDate(n.createdAt)}</div>
+      <div class="notice-body">${n.body}</div>
+      ${n.target && n.target !== 'all' ? `<div style="margin-top:6px"><span class="badge ${n.target==='ECE'?'badge-ece':'badge-vlsi'}">${n.target}</span></div>` : ''}
+    </div>
+    ${window._isAdmin ? `<div style="display:flex;gap:6px;flex-shrink:0">
+      <button class="btn btn-ghost btn-sm" onclick="editNotice('${id}')">✏️</button>
+      <button class="btn btn-danger btn-sm" onclick="deleteNotice('${id}')">🗑</button>
+    </div>` : ''}
+  </div>`;
+}
+
+async function loadAdminNotices() {
+  const list = document.getElementById('admin-notices-list');
+  list.innerHTML = '<div style="color:var(--muted);font-size:13px">Loading…</div>';
+  try {
+    const { db, collection, getDocs, query, orderBy } = window._fb;
+    const snap = await getDocs(query(collection(db,'notices'), orderBy('createdAt','desc')));
+    if (snap.empty) { list.innerHTML = '<div style="color:var(--muted);font-size:13px">No notices yet. Create one above.</div>'; return; }
+    list.innerHTML = snap.docs.map(d => renderNotice(d.id, d.data())).join('');
+  } catch(e) { list.innerHTML = `<div style="color:var(--danger);font-size:13px">Error: ${e.message}</div>`; }
+}
+
+function openNoticeModal(id, data) {
+  _editingNoticeId = id || null;
+  document.getElementById('notice-modal-title').textContent = id ? 'Edit Notice' : 'New Notice';
+  document.getElementById('n-title').value = data?.title || '';
+  document.getElementById('n-body').value  = data?.body  || '';
+  document.getElementById('n-type').value  = data?.type  || 'info';
+  document.getElementById('n-target').value= data?.target || 'all';
+  document.getElementById('notice-submit-btn').textContent = id ? 'Update Notice' : 'Post Notice';
+  document.getElementById('notice-modal').classList.remove('hidden');
+}
+
+function closeNoticeModal() { document.getElementById('notice-modal').classList.add('hidden'); _editingNoticeId = null; }
+
+async function editNotice(id) {
+  const { db, doc, getDoc } = window._fb;
+  const snap = await getDoc(doc(db,'notices',id));
+  if (snap.exists()) openNoticeModal(id, snap.data());
+}
+
+async function submitNotice() {
+  if (!window._isAdmin) { toast('Admin only','error'); return; }
+  const title  = document.getElementById('n-title').value.trim();
+  const body   = document.getElementById('n-body').value.trim();
+  const type   = document.getElementById('n-type').value;
+  const target = document.getElementById('n-target').value;
+  if (!title || !body) { toast('Title and body are required','error'); return; }
+  const btn = document.getElementById('notice-submit-btn');
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    const { db, collection, doc, addDoc, updateDoc, serverTimestamp } = window._fb;
+    if (_editingNoticeId) {
+      await updateDoc(doc(db,'notices',_editingNoticeId), { title, body, type, target, updatedAt: serverTimestamp() });
+      toast('Notice updated','success');
+    } else {
+      await addDoc(collection(db,'notices'), { title, body, type, target, createdBy: window._currentUser.uid, createdAt: serverTimestamp() });
+      toast('Notice posted 📢','success');
+    }
+    closeNoticeModal();
+    loadAdminNotices();
+  } catch(e) { toast(e.message,'error'); }
+  btn.disabled = false; btn.textContent = _editingNoticeId ? 'Update Notice' : 'Post Notice';
+}
+
+async function deleteNotice(id) {
+  if (!window._isAdmin) return;
+  if (!confirm('Delete this notice?')) return;
+  try {
+    await window._fb.deleteDoc(window._fb.doc(window._fb.db,'notices',id));
+    toast('Notice deleted','success');
+    loadAdminNotices();
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// ─── Admin: Student Monitor ───────────────────────────────────────────────────
+async function loadAdminUsers() {
+  if (!window._isAdmin) return;
+  const { db, collection, onSnapshot, query, orderBy } = window._fb;
+  if (_usersUnsubscribe) _usersUnsubscribe();
+  // Real-time listener
+  _usersUnsubscribe = onSnapshot(
+    query(collection(db,'users'), orderBy('createdAt','desc')),
+    (snap) => {
+      _allUsers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      updateUserStats();
+      renderUsersTable(_allUsers);
+    },
+    (e) => toast(e.message,'error')
+  );
+}
+
+function updateUserStats() {
+  const online = _allUsers.filter(u => u.isOnline).length;
+  const ece    = _allUsers.filter(u => u.dept === 'ECE').length;
+  const vlsi   = _allUsers.filter(u => u.dept === 'VLSI').length;
+  document.getElementById('au-total').textContent = _allUsers.length;
+  document.getElementById('au-online').textContent = online;
+  document.getElementById('au-ece').textContent = ece;
+  document.getElementById('au-vlsi').textContent = vlsi;
+  document.getElementById('live-count').textContent = online;
+}
+
+function filterUsers() {
+  const search = document.getElementById('user-search').value.toLowerCase();
+  const dept   = document.getElementById('user-filter-dept').value;
+  const year   = document.getElementById('user-filter-year').value;
+  const filtered = _allUsers.filter(u => {
+    if (dept && u.dept !== dept) return false;
+    if (year && String(u.year) !== year) return false;
+    if (search && !u.name?.toLowerCase().includes(search) && !u.email?.toLowerCase().includes(search) && !u.collegeId?.toLowerCase().includes(search)) return false;
+    return true;
+  });
+  renderUsersTable(filtered);
+}
+
+function renderUsersTable(users) {
+  const tbody = document.getElementById('users-table-body');
+  if (!users.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:1.5rem">No students found</td></tr>'; return; }
+  tbody.innerHTML = users.map(u => {
+    const initials = (u.name||'?').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    const lastSeen = u.lastSeen?.toDate ? timeSince(u.lastSeen.toDate()) : '—';
+    return `<tr>
+      <td><div style="display:flex;align-items:center;gap:8px">
+        <div style="width:28px;height:28px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--accent));display:flex;align-items:center;justify-content:center;font-size:10px;font-family:'Syne',sans-serif;font-weight:700;flex-shrink:0">${initials}</div>
+        <div><div style="font-weight:500;font-size:13px">${u.name||'—'}</div><div style="font-size:11px;color:var(--muted)">${u.email||''}</div></div>
+      </div></td>
+      <td style="font-family:'Space Mono',monospace;font-size:11px;color:var(--muted)">${u.collegeId||'—'}</td>
+      <td><span class="badge ${u.dept==='ECE'?'badge-ece':'badge-vlsi'}">${u.dept||'—'}</span><span style="color:var(--muted);font-size:11px;margin-left:5px">Y${u.year||'?'}</span></td>
+      <td style="font-size:12px;color:${u.isOnline?'var(--success)':'var(--muted)'}">${u.isOnline?'🟢 Online':lastSeen}</td>
+      <td><span class="badge badge-active">${u.status||'active'}</span></td>
+      <td><button class="btn btn-danger btn-sm" onclick="removeUser('${u.id}','${u.email}')">Remove</button></td>
+    </tr>`;
+  }).join('');
+}
+
+async function removeUser(uid, email) {
+  if (!window._isAdmin) return;
+  if (!confirm(`Remove user ${email}? This only removes their profile data.`)) return;
+  try {
+    await window._fb.deleteDoc(window._fb.doc(window._fb.db,'users',uid));
+    toast('User profile removed','success');
+  } catch(e) { toast(e.message,'error'); }
+}
+
+// ─── Analytics ────────────────────────────────────────────────────────────────
+async function loadAnalytics() {
+  if (!window._isAdmin) return;
+  try {
+    const { db, collection, getDocs, query, where } = window._fb;
+    const [uSnap, mSnap, nSnap, oSnap] = await Promise.all([
+      getDocs(collection(db,'users')),
+      getDocs(collection(db,'materials')),
+      getDocs(collection(db,'notices')),
+      getDocs(query(collection(db,'users'), where('isOnline','==',true)))
+    ]);
+    document.getElementById('an-students').textContent = uSnap.size;
+    document.getElementById('an-materials').textContent = mSnap.size;
+    document.getElementById('an-notices').textContent = nSnap.size;
+    document.getElementById('an-online').textContent = oSnap.size;
+
+    const users = uSnap.docs.map(d => d.data());
+    const deptCount = users.reduce((a,u) => { a[u.dept||'—'] = (a[u.dept||'—']||0)+1; return a; }, {});
+    const yearCount = users.reduce((a,u) => { const k=`Year ${u.year||'?'}`; a[k]=(a[k]||0)+1; return a; }, {});
+    renderBarChart('chart-dept', deptCount, ['var(--accent)','var(--violet)','var(--gold)']);
+    renderBarChart('chart-year', yearCount, ['var(--accent)','var(--success)','var(--gold)','var(--violet)']);
+  } catch(e) { toast(e.message,'error'); }
+}
+
+function renderBarChart(containerId, data, colors) {
+  const container = document.getElementById(containerId);
+  const entries = Object.entries(data);
+  const max = Math.max(...entries.map(e => e[1]), 1);
+  container.innerHTML = `<div style="display:flex;align-items:flex-end;gap:12px;height:80px">
+    ${entries.map(([k,v],i) => `
+      <div style="display:flex;flex-direction:column;align-items:center;gap:4px;flex:1">
+        <div style="font-size:11px;color:var(--text);font-family:'Space Mono',monospace">${v}</div>
+        <div style="width:100%;height:${Math.max(4,(v/max)*60)}px;background:${colors[i%colors.length]};border-radius:4px 4px 0 0;opacity:.8;transition:height .4s"></div>
+        <div style="font-size:10px;color:var(--muted);font-family:'Space Mono',monospace;text-align:center">${k}</div>
+      </div>
+    `).join('')}
+  </div>`;
+}
+
+// ─── Home stats ───────────────────────────────────────────────────────────────
+async function loadHomeStats() {
+  try {
+    const { db, collection, getDocs, query, where } = window._fb;
+    const [uSnap, mSnap, oSnap] = await Promise.all([
+      getDocs(collection(db,'users')),
+      getDocs(collection(db,'materials')),
+      getDocs(query(collection(db,'users'), where('isOnline','==',true)))
+    ]);
+    document.getElementById('home-stat-students').textContent = uSnap.size;
+    document.getElementById('home-stat-materials').textContent = mSnap.size;
+    document.getElementById('home-stat-online').textContent = oSnap.size;
+  } catch(e) {}
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function formatDate(ts) {
+  if (!ts) return '—';
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return d.toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+}
+
+function timeSince(date) {
+  const sec = Math.floor((new Date() - date) / 1000);
+  if (sec < 60)   return `${sec}s ago`;
+  if (sec < 3600) return `${Math.floor(sec/60)}m ago`;
+  if (sec < 86400)return `${Math.floor(sec/3600)}h ago`;
+  return `${Math.floor(sec/86400)}d ago`;
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+waitFb(() => {
+  document.getElementById('loading-screen').style.opacity = '0';
+  setTimeout(() => document.getElementById('loading-screen').style.display = 'none', 300);
+  loadHomeStats();
+});
+</script>
+</body>
+</html>
